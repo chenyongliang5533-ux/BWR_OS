@@ -1,0 +1,339 @@
+#!/bin/sh
+# /usr/bin/bwr-modem — BWR_OS Modem Polling Daemon v2.5
+# Single-reader batch design, fully BusyBox-compatible
+# Supports: Fibocom NL668-EAU, Quectel EC25/EG25/EC200
+
+CACHE_FILE="/tmp/bwr-modem-status.json"
+POLL_INTERVAL=10
+MODEM_TTY=""
+MODEM_VENDOR=""
+MAX_RETRIES=60
+RESP_FILE="/tmp/bwr-modem-resp"
+
+log() { logger -t bwr-modem "$1"; }
+
+at_single() {
+    local cmd="$1" wait="${2:-2}" port="${3:-$MODEM_TTY}"
+    local tmp="/tmp/bwr-at-single"
+    [ -c "$port" ] || return 1
+    stty -F "$port" 115200 raw -echo 2>/dev/null
+    cat "$port" > "$tmp" &
+    local rpid=$!
+    sleep 1
+    echo -e "${cmd}\r" > "$port"
+    local i=0
+    while [ $i -lt $wait ]; do
+        sleep 1
+        i=$((i + 1))
+        grep -q "^OK" "$tmp" 2>/dev/null && break
+        grep -q "^ERROR" "$tmp" 2>/dev/null && break
+    done
+    kill $rpid 2>/dev/null
+    wait $rpid 2>/dev/null
+    [ -f "$tmp" ] && cat "$tmp"
+}
+
+at_batch() {
+    local port="$MODEM_TTY"
+    [ -c "$port" ] || return 1
+    stty -F "$port" 115200 raw -echo 2>/dev/null
+    cat "$port" > "$RESP_FILE" &
+    local rpid=$!
+    sleep 1
+    local cmd
+    for cmd in "$@"; do
+        echo -e "${cmd}\r" > "$port"
+        sleep 1
+    done
+    sleep 3
+    kill $rpid 2>/dev/null
+    wait $rpid 2>/dev/null
+}
+
+find_modem_port() {
+    local port resp
+    for port in /dev/ttyUSB2 /dev/ttyUSB3 /dev/ttyUSB1 /dev/ttyUSB0; do
+        [ -c "$port" ] || continue
+        resp=$(at_single "AT" 2 "$port")
+        if echo "$resp" | grep -q "OK"; then
+            MODEM_TTY="$port"
+            log "Found modem AT port: $port"
+            return 0
+        fi
+    done
+    return 1
+}
+
+detect_vendor() {
+    local ati
+    ati=$(at_single "ATI" 3)
+    if echo "$ati" | grep -i -q "fibocom"; then
+        MODEM_VENDOR="fibocom"
+    elif echo "$ati" | grep -i -q "quectel"; then
+        MODEM_VENDOR="quectel"
+    else
+        MODEM_VENDOR="unknown"
+    fi
+    log "Detected vendor: $MODEM_VENDOR"
+}
+
+csvf() { echo "$1" | cut -d',' -f"$2"; }
+
+hex2dec() { printf "%d" "0x$1" 2>/dev/null || echo "$1"; }
+
+# Fibocom band code to standard band name
+# Fibocom uses 1-99 for 2G/3G, 101+ for LTE where LTE Bx = 100+x
+fibo_band() {
+    local code="$1"
+    [ -z "$code" ] && echo "" && return
+    code=$((code + 0)) 2>/dev/null || { echo ""; return; }
+    if [ $code -ge 101 ] && [ $code -le 199 ]; then
+        echo "B$((code - 100))"
+    elif [ $code -ge 1 ] && [ $code -le 99 ]; then
+        echo "B${code}"
+    else
+        echo "B?"
+    fi
+}
+
+earfcn_band() {
+    local e="$1"
+    [ -z "$e" ] && echo "" && return
+    e=$((e + 0)) 2>/dev/null || { echo ""; return; }
+    if [ $e -le 599 ]; then echo "B1"
+    elif [ $e -le 1199 ]; then echo "B2"
+    elif [ $e -le 1949 ]; then echo "B3"
+    elif [ $e -le 2399 ]; then echo "B4"
+    elif [ $e -le 2649 ]; then echo "B5"
+    elif [ $e -ge 2750 ] && [ $e -le 3449 ]; then echo "B7"
+    elif [ $e -ge 3450 ] && [ $e -le 3799 ]; then echo "B8"
+    elif [ $e -ge 6150 ] && [ $e -le 6449 ]; then echo "B20"
+    elif [ $e -ge 9210 ] && [ $e -le 9659 ]; then echo "B28"
+    elif [ $e -ge 37750 ] && [ $e -le 38249 ]; then echo "B38"
+    elif [ $e -ge 38250 ] && [ $e -le 38649 ]; then echo "B39"
+    elif [ $e -ge 38650 ] && [ $e -le 39649 ]; then echo "B40"
+    elif [ $e -ge 39650 ] && [ $e -le 41589 ]; then echo "B41"
+    else echo "B?"
+    fi
+}
+
+collect_data() {
+    local ts
+    ts=$(date +%s)
+
+    if [ "$MODEM_VENDOR" = "fibocom" ]; then
+        at_batch "ATI" "AT+CGSN" "AT+CIMI" "AT+CCID" "AT+CSQ" "AT+COPS?" "AT+CEREG?" "AT+CGPADDR" "AT+GTCCINFO?" "AT+MTSM=1"
+    else
+        at_batch "ATI" "AT+CGSN" "AT+CIMI" "AT+CCID" "AT+CSQ" "AT+COPS?" "AT+CEREG?" "AT+CGPADDR" 'AT+QENG="servingcell"' "AT+QTEMP"
+    fi
+
+    local full
+    full=$(cat "$RESP_FILE" 2>/dev/null)
+
+    # ── Common fields ───────────────────────────────────────
+    local imei
+    imei=$(echo "$full" | grep -A 1 "AT+CGSN" | grep -o '[0-9]\{15\}' | head -1)
+
+    local imsi
+    imsi=$(echo "$full" | grep -A 1 "AT+CIMI" | grep -o '[0-9]\{15\}' | head -1)
+
+    # ICCID: extract everything after +CCID: and trim, allow hex chars
+    local iccid iccid_line
+    iccid_line=$(echo "$full" | grep "+CCID:" | head -1 | sed 's/.*+CCID:[[:space:]]*//' | tr -d '\r')
+    iccid=$(echo "$iccid_line" | head -1)
+    # If empty, try +ICCID:
+    if [ -z "$iccid" ]; then
+        iccid_line=$(echo "$full" | grep "+ICCID:" | head -1 | sed 's/.*+ICCID:[[:space:]]*//' | tr -d '\r')
+        iccid=$(echo "$iccid_line" | head -1)
+    fi
+
+    local csq_val rssi_dbm
+    csq_val=$(echo "$full" | grep "+CSQ:" | head -1 | sed 's/.*+CSQ:[[:space:]]*//' | cut -d',' -f1 | tr -d '\r')
+    rssi_dbm=0
+    if [ -n "$csq_val" ] && [ "$csq_val" != "99" ]; then
+        rssi_dbm=$(( -113 + csq_val * 2 ))
+    fi
+
+    local cops_line operator net_act network_type
+    cops_line=$(echo "$full" | grep "+COPS:" | head -1 | tr -d '\r')
+    operator=$(echo "$cops_line" | sed -n 's/.*"\(.*\)".*/\1/p')
+    net_act=$(echo "$cops_line" | sed 's/.*,//')
+    case "$net_act" in
+        0) network_type="GSM" ;; 2) network_type="WCDMA" ;;
+        3) network_type="GSM/EGPRS" ;; 7) network_type="LTE" ;;
+        *) network_type="Unknown" ;;
+    esac
+
+    local cereg_line reg_stat registered
+    cereg_line=$(echo "$full" | grep "+CEREG:" | head -1 | tr -d '\r')
+    reg_stat=$(echo "$cereg_line" | sed 's/.*+CEREG:[[:space:]]*//' | cut -d',' -f2)
+    registered="false"
+    case "$reg_stat" in 1|5) registered="true" ;; esac
+
+    local ip_addr
+    ip_addr=$(echo "$full" | grep "+CGPADDR: 1," | head -1 | sed 's/.*"\(.*\)".*/\1/')
+
+    local module_name module_ver
+    module_name=$(echo "$full" | grep "^Model:" | head -1 | sed 's/Model:[[:space:]]*//' | tr -d '\r')
+    module_ver=$(echo "$full" | grep "^Revision:" | head -1 | sed 's/Revision:[[:space:]]*//' | tr -d '\r')
+
+    # ── Signal details ──────────────────────────────────────
+    local rsrp=0 rsrq=0 sinr=0 earfcn=0 band="" pci=0
+    local cell_id="" tac="" bandwidth="" mcc="" mnc="" temperature=0
+
+    if [ "$MODEM_VENDOR" = "fibocom" ]; then
+        # AT+GTCCINFO? — Fibocom LTE serving cell format:
+        # f1=serving, f2=rat, f3=mcc, f4=mnc, f5=tac(hex), f6=cellid(hex),
+        # f7=pci(hex), f8=band_code, f9=dl_bw, f10=ul_bw,
+        # f11=rsrp_idx, f12=rsrq_idx, f13=rssi_idx, f14=sinr_idx
+        #
+        # band_code: Fibocom encoding = 100 + LTE_band_number
+        #   e.g. 101=B1, 103=B3, 140=B40, 141=B41
+
+        local serving
+        serving=$(echo "$full" | grep -A 1 "service cell:" | tail -1 | tr -d '\r ')
+
+        if [ -n "$serving" ] && echo "$serving" | grep -q ","; then
+            mcc=$(csvf "$serving" 3)
+            mnc=$(csvf "$serving" 4)
+            local tac_hex=$(csvf "$serving" 5)
+            local cid_hex=$(csvf "$serving" 6)
+            local pci_hex=$(csvf "$serving" 7)
+            local band_code=$(csvf "$serving" 8)
+            local dl_bw=$(csvf "$serving" 9)
+            local raw_rsrp=$(csvf "$serving" 11)
+            local raw_rsrq=$(csvf "$serving" 12)
+            local raw_sinr=$(csvf "$serving" 14)
+
+            # 3GPP TS 36.133 index to dBm
+            [ -n "$raw_rsrp" ] && rsrp=$(( raw_rsrp - 141 ))
+            [ -n "$raw_rsrq" ] && rsrq=$(( (raw_rsrq / 2) - 20 ))
+            [ -n "$raw_sinr" ] && sinr=$(( raw_sinr - 23 ))
+
+            # Hex conversions
+            [ -n "$tac_hex" ] && tac=$(hex2dec "$tac_hex")
+            [ -n "$cid_hex" ] && cell_id=$(hex2dec "$cid_hex")
+            [ -n "$pci_hex" ] && pci=$(hex2dec "$pci_hex")
+
+            # Band from Fibocom band code
+            band=$(fibo_band "$band_code")
+            # Store band_code as earfcn field (actual EARFCN not available from GTCCINFO)
+            earfcn=$((band_code + 0)) 2>/dev/null || earfcn=0
+
+            # Bandwidth from DL resource blocks
+            case "$dl_bw" in
+                6)   bandwidth="1.4 MHz" ;;
+                15)  bandwidth="3 MHz" ;;
+                25)  bandwidth="5 MHz" ;;
+                50)  bandwidth="10 MHz" ;;
+                75)  bandwidth="15 MHz" ;;
+                100) bandwidth="20 MHz" ;;
+                *)   bandwidth="${dl_bw} RBs" ;;
+            esac
+        fi
+
+        # Temperature
+        local mtsm_val
+        mtsm_val=$(echo "$full" | grep "+MTSM:" | head -1 | sed 's/.*+MTSM:[[:space:]]*//' | tr -d '\r')
+        [ -n "$mtsm_val" ] && temperature="$mtsm_val"
+
+    elif [ "$MODEM_VENDOR" = "quectel" ]; then
+        local serving
+        serving=$(echo "$full" | grep "+QENG:" | head -1 | sed 's/.*+QENG:[[:space:]]*//')
+
+        if echo "$serving" | grep -q "LTE"; then
+            mcc=$(csvf "$serving" 5)
+            mnc=$(csvf "$serving" 6)
+            cell_id=$(csvf "$serving" 7)
+            pci=$(csvf "$serving" 8)
+            earfcn=$(csvf "$serving" 9)
+            rsrp=$(csvf "$serving" 13)
+            rsrq=$(csvf "$serving" 14)
+            sinr=$(csvf "$serving" 16)
+            tac=$(csvf "$serving" 12)
+            band=$(earfcn_band "$earfcn")
+        fi
+
+        local tv
+        tv=$(echo "$full" | grep "+QTEMP:" | head -1 | grep -o '[0-9]*' | tail -1)
+        [ -n "$tv" ] && temperature="$tv"
+    fi
+
+    # Sanitize numerics
+    rsrp=$((rsrp + 0)) 2>/dev/null || rsrp=0
+    rsrq=$((rsrq + 0)) 2>/dev/null || rsrq=0
+    sinr=$((sinr + 0)) 2>/dev/null || sinr=0
+    earfcn=$((earfcn + 0)) 2>/dev/null || earfcn=0
+    pci=$((pci + 0)) 2>/dev/null || pci=0
+    temperature=$((temperature + 0)) 2>/dev/null || temperature=0
+
+    cat > "$CACHE_FILE" <<EOF
+{
+  "timestamp": $ts,
+  "modem": {
+    "vendor": "$MODEM_VENDOR",
+    "model": "$module_name",
+    "revision": "$module_ver",
+    "imei": "$imei",
+    "temperature": $temperature,
+    "port": "$MODEM_TTY"
+  },
+  "sim1": {
+    "active": $registered,
+    "imsi": "$imsi",
+    "iccid": "$iccid",
+    "operator": "$operator",
+    "network_type": "$network_type",
+    "ip": "$ip_addr",
+    "rssi": $rssi_dbm,
+    "rsrp": $rsrp,
+    "rsrq": $rsrq,
+    "sinr": $sinr,
+    "earfcn": $earfcn,
+    "band": "$band",
+    "bandwidth": "$bandwidth",
+    "pci": $pci,
+    "cell_id": "$cell_id",
+    "tac": "$tac",
+    "mcc": "$mcc",
+    "mnc": "$mnc"
+  },
+  "sim2": {
+    "active": false,
+    "imsi": "", "iccid": "", "operator": "", "network_type": "", "ip": "",
+    "rssi": 0, "rsrp": 0, "rsrq": 0, "sinr": 0
+  }
+}
+EOF
+    log "Updated: $operator $network_type band:$band RSSI:${rssi_dbm} RSRP:${rsrp} SINR:${sinr} temp:${temperature}C"
+}
+
+main() {
+    log "Starting BWR modem daemon v2.5"
+    local attempt=0
+    while ! find_modem_port; do
+        attempt=$((attempt + 1))
+        if [ $attempt -ge $MAX_RETRIES ]; then
+            log "No modem after $MAX_RETRIES attempts"
+            echo '{"timestamp":'$(date +%s)',"modem":{"vendor":"","model":""},"sim1":{"active":false},"sim2":{"active":false},"error":"No modem found"}' > "$CACHE_FILE"
+            sleep 30
+            attempt=$((attempt - 10))
+            continue
+        fi
+        sleep 5
+    done
+    detect_vendor
+    log "Modem ready: $MODEM_VENDOR on $MODEM_TTY"
+    while true; do
+        if [ ! -c "$MODEM_TTY" ]; then
+            log "Modem port gone, searching..."
+            MODEM_TTY=""
+            while ! find_modem_port; do sleep 5; done
+            detect_vendor
+        fi
+        collect_data
+        sleep $POLL_INTERVAL
+    done
+}
+
+main "$@"

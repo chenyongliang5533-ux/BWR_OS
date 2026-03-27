@@ -1,0 +1,28 @@
+#!/bin/sh
+# /etc/uci-defaults/99-bwr-os-uhttpd
+# Runs once on first boot — configures uhttpd for BWR_OS
+
+# Enable ubus JSON-RPC endpoint (required for frontend → backend communication)
+uci set uhttpd.main.ubus_prefix='/ubus'
+
+# Set index files — BWR_OS login page first
+uci set uhttpd.main.index_page='index.html'
+
+# Increase max request size for firmware uploads (16MB)
+uci set uhttpd.main.max_requests='16777216'
+
+# Enable HTTPS redirect (optional — uncomment if you have certs)
+# uci set uhttpd.main.redirect_https='1'
+
+uci commit uhttpd
+
+# Remove LuCI if present (BWR_OS replaces it)
+if [ -f /www/cgi-bin/luci ]; then
+    rm -f /www/cgi-bin/luci
+    rm -f /www/luci-static 2>/dev/null
+fi
+
+# Restart uhttpd to apply changes
+/etc/init.d/uhttpd restart 2>/dev/null
+
+exit 0

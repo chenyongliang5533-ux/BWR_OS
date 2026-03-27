@@ -1,0 +1,15 @@
+{
+    "bwr-vpn": {
+        "description": "BWR_OS VPN management",
+        "read": {
+            "ubus": {
+                "bwr.vpn": [ "list", "get" ]
+            }
+        },
+        "write": {
+            "ubus": {
+                "bwr.vpn": [ "add", "set", "delete", "toggle" ]
+            }
+        }
+    }
+}

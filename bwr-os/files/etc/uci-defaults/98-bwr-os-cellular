@@ -1,0 +1,34 @@
+#!/bin/sh
+# /etc/uci-defaults/98-bwr-os-cellular
+# Configure cellular QMI interface and firewall on first boot
+
+# ── Create cellular network interface ─────────────────────────
+uci -q get network.wwan >/dev/null || {
+    uci set network.wwan=interface
+    uci set network.wwan.proto='qmi'
+    uci set network.wwan.device='/dev/cdc-wdm0'
+    uci set network.wwan.apn='cmnet'
+    uci set network.wwan.pdptype='ipv4'
+    uci set network.wwan.auth='none'
+    uci set network.wwan.peerdns='1'
+    uci commit network
+}
+
+# ── Add wwan to the wan firewall zone ─────────────────────────
+# Read current wan zone networks, add wwan if not already present
+WAN_NETS=$(uci -q get firewall.@zone[1].network)
+echo "$WAN_NETS" | grep -q 'wwan' || {
+    uci set firewall.@zone[1].network="$WAN_NETS wwan"
+    uci commit firewall
+}
+
+# ── Forwarding: allow lan → wan ───────────────────────────────
+# This should already exist by default, but ensure it
+uci -q get firewall.@forwarding[0] >/dev/null || {
+    uci add firewall forwarding
+    uci set firewall.@forwarding[-1].src='lan'
+    uci set firewall.@forwarding[-1].dest='wan'
+    uci commit firewall
+}
+
+exit 0

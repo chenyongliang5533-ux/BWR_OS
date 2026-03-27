@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BWR352 — BWR_OS</title>
+<link rel="stylesheet" href="assets/css/base.css">
+</head>
+<body>
+
+<div id="app"></div>
+
+<script type="module">
+import layout from './assets/js/components/layout.js';
+import router from './assets/js/core/router.js';
+import api    from './assets/js/core/api.js';
+import createPlaceholder from './assets/js/pages/placeholder.js';
+
+if (!api.isAuthenticated()) { window.location.href = '/index.html'; }
+
+document.getElementById('app').innerHTML = layout.render();
+layout.initEvents();
+
+// ━━━━ Dashboard ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/dashboard',      () => import('./assets/js/pages/dashboard.js'));
+router.register('/device-info',    () => import('./assets/js/pages/device-info.js'));
+router.register('/cellular-info',  () => import('./assets/js/pages/cellular-info.js'));
+router.register('/ethernet-info',  () => import('./assets/js/pages/ethernet-info.js'));
+router.register('/wifi-info',      () => import('./assets/js/pages/wifi-info.js'));
+router.register('/ps-info',        () => import('./assets/js/pages/ps-info.js'));
+router.register('/realtime-data',  () => import('./assets/js/pages/realtime-data.js'));
+
+// ━━━━ Network ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/work-mode',      () => import('./assets/js/pages/work-mode.js'));
+router.register('/sim-failover',   () => import('./assets/js/pages/sim-failover.js'));
+router.register('/wifi',           () => import('./assets/js/pages/wifi.js'));
+router.register('/firewall',       () => import('./assets/js/pages/firewall.js'));
+router.register('/vlan',           () => import('./assets/js/pages/vlan.js'));
+router.register('/routing',        () => import('./assets/js/pages/routing.js'));
+router.register('/dhcp',           () => import('./assets/js/pages/dhcp.js'));
+router.register('/dns',            () => import('./assets/js/pages/dns.js'));
+
+// ━━━━ Interface ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/sim1',           () => import('./assets/js/pages/sim1.js'));
+router.register('/sim2',           () => import('./assets/js/pages/sim2.js'));
+router.register('/wan-lan',        () => import('./assets/js/pages/wan-lan.js'));
+router.register('/lan',            () => import('./assets/js/pages/lan.js'));
+router.register('/rs232',          () => import('./assets/js/pages/rs232.js'));
+router.register('/rs485',          () => import('./assets/js/pages/rs485.js'));
+router.register('/di',             () => import('./assets/js/pages/di.js'));
+router.register('/do',             () => import('./assets/js/pages/do.js'));
+// ━━━━ Service ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/edge-computing', () => Promise.resolve(createPlaceholder('Edge Computing', 'Local data processing and analytics engine')));
+router.register('/bw-cloud',       () => Promise.resolve(createPlaceholder('BW Cloud', 'Cloud connectivity and fleet management')));
+router.register('/data-to-server', () => Promise.resolve(createPlaceholder('Data to Server', 'Remote server data transmission configuration')));
+router.register('/sms-app',        () => Promise.resolve(createPlaceholder('SMS App', 'SMS messaging and alert configuration')));
+router.register('/service/smtp',   () => import('./assets/js/pages/smtp.js'));
+router.register('/service/snmp',   () => import('./assets/js/pages/snmp.js'));
+router.register('/service/tr069',  () => import('./assets/js/pages/tr069.js'));
+router.register('/service/ussd',   () => import('./assets/js/pages/ussd.js'));
+router.register('/events-reporting',() => Promise.resolve(createPlaceholder('Events Reporting', 'System event logging and alert rules')));
+
+// ━━━━ System ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/administration',  () => import('./assets/js/pages/administration.js'));
+router.register('/certificates',    () => import('./assets/js/pages/certificates.js'));
+router.register('/access-control',  () => import('./assets/js/pages/access-control.js'));
+router.register('/maintenance',     () => import('./assets/js/pages/maintenance.js'));
+router.register('/package-manager', () => import('./assets/js/pages/package-manager.js'));
+router.register('/firmware',        () => import('./assets/js/pages/firmware.js'));
+router.register('/storage',         () => import('./assets/js/pages/storage.js'));
+
+// ━━━━ VPN ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/l2tp',           () => import('./assets/js/pages/l2tp.js'));
+router.register('/ipsec', () => import('./assets/js/pages/ipsec.js'));
+router.register('/openvpn',        () => import('./assets/js/pages/openvpn.js'));
+router.register('/frp', () => import('./assets/js/pages/frp.js'));
+router.register('/gre', () => import('./assets/js/pages/gre.js'));
+router.register('/l2tpv3', () => import('./assets/js/pages/l2tpv3.js'));
+router.register('/eoip', () => import('./assets/js/pages/eoip.js'));
+router.register('/wireguard', () => import('./assets/js/pages/wireguard.js'));
+router.register('/zerotier', () => import('./assets/js/pages/zerotier.js'));
+
+// ━━━━ Log ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+router.register('/system-log', () => import('./assets/js/pages/system-log.js'));
+router.register('/modem-log',  () => import('./assets/js/pages/modem-log.js'));
+router.init('#page-content', function(path) {
+    layout.setActiveRoute(path);
+    document.title = 'BWR352 — ' + (path.slice(1).replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Dashboard');
+});
+</script>
+
+</body>
+</html>

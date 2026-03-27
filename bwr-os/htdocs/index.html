@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BWR_352 — Login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:           #0a0a0a;
+    --surface:      #111111;
+    --surface2:     #181818;
+    --border:       #2a2a2a;
+    --border-hover: #444;
+    --text:         #f0f0f0;
+    --text-muted:   #888;
+    --text-dim:     #555;
+    --accent:       #d4d4d4;
+    --white:        #ffffff;
+    --error:        #ff6b6b;
+    --success:      #6bffb8;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ─────────────────────────────────────────── */
+  .left-panel {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    overflow: hidden;
+    background: #080808;
+    padding: 2.5rem;
+  }
+
+  /* Animated wave background */
+  .wave-bg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.07;
+    pointer-events: none;
+  }
+  .wave-bg svg { width: 130%; height: 130%; }
+
+  @keyframes waveFloat {
+    0%, 100% { transform: translateY(0px); }
+    50%       { transform: translateY(-18px); }
+  }
+  .wave-line                 { animation: waveFloat 7s ease-in-out infinite; }
+  .wave-line:nth-child(2)    { animation-delay: -1.75s; }
+  .wave-line:nth-child(3)    { animation-delay: -3.5s; }
+  .wave-line:nth-child(4)    { animation-delay: -5.25s; }
+
+  /* Subtle scan-line texture overlay */
+  .left-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255,255,255,0.012) 2px,
+      rgba(255,255,255,0.012) 4px
+    );
+    pointer-events: none;
+  }
+
+  /* Logo */
+  .logo-wrap {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    animation: fadeUp 0.8s ease both;
+  }
+
+  .logo-img {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    filter: brightness(1.1);
+  }
+
+  .brand-block { display: flex; flex-direction: column; gap: 0.15rem; }
+
+  .brand-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.9rem;
+    letter-spacing: -0.02em;
+    color: var(--white);
+    line-height: 1;
+  }
+  .brand-name span { color: var(--text-muted); font-weight: 400; }
+
+  .brand-sub {
+    font-size: 0.62rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  /* ── RIGHT PANEL ─────────────────────────────────────────── */
+  .right-panel {
+    width: 460px;
+    min-height: 100vh;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  .form-header {
+    padding: 2.5rem 2.5rem 0;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .form-label-top {
+    font-size: 0.62rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.45rem;
+  }
+
+  .form-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.7rem;
+    font-weight: 700;
+    color: var(--white);
+    line-height: 1.1;
+  }
+
+  /* ── FORM BODY ───────────────────────────────────────────── */
+  .form-body {
+    padding: 2rem 2.5rem;
+    flex: 1;
+    animation: fadeUp 0.6s 0.08s ease both;
+  }
+
+  .field { margin-bottom: 1.2rem; }
+
+  .field label {
+    display: block;
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+  }
+
+  .input-wrap { position: relative; }
+
+  .field input {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -webkit-appearance: none;
+  }
+
+  .field input:focus {
+    border-color: var(--border-hover);
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.04);
+  }
+
+  .field input::placeholder { color: var(--text-dim); }
+
+  /* Eye toggle for password */
+  .eye-btn {
+    position: absolute;
+    right: 0.9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-dim);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    transition: color 0.2s;
+  }
+  .eye-btn:hover { color: var(--accent); }
+  .eye-btn svg { width: 17px; height: 17px; }
+
+  /* Login button */
+  .btn-primary {
+    width: 100%;
+    padding: 1rem;
+    background: var(--white);
+    color: #0a0a0a;
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    margin-top: 0.25rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .btn-primary:hover   { background: var(--accent); }
+  .btn-primary:active  { transform: scale(0.99); }
+
+  .btn-primary.loading {
+    pointer-events: none;
+    opacity: 0.7;
+  }
+
+  /* Message */
+  .message {
+    padding: 0.75rem 1rem;
+    font-size: 0.73rem;
+    margin-bottom: 1.2rem;
+    display: none;
+    line-height: 1.5;
+  }
+  .message.error   { background: rgba(255,107,107,0.08); border-left: 3px solid var(--error); color: var(--error); display: block; }
+  .message.success { background: rgba(107,255,184,0.08); border-left: 3px solid var(--success); color: var(--success); display: block; }
+  .message.hidden  { display: none; }
+
+  /* Divider */
+  .divider-line {
+    height: 1px;
+    background: var(--border);
+    margin: 1.5rem 0;
+  }
+
+  /* Session timeout warning */
+  .session-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    background: rgba(250,204,21,0.06);
+    border-left: 3px solid #facc15;
+    margin-bottom: 1.2rem;
+    font-size: 0.7rem;
+    color: #facc15;
+    line-height: 1.5;
+    display: none;
+  }
+  .session-notice.show { display: flex; }
+  .session-notice svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; }
+
+  /* Caps lock warning */
+  .caps-warn {
+    font-size: 0.62rem;
+    color: #facc15;
+    margin-top: 0.35rem;
+    display: none;
+  }
+  .caps-warn.show { display: block; }
+
+  /* Footer */
+  .form-footer {
+    padding: 1.5rem 2.5rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .form-footer a {
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+  .form-footer a:hover { color: var(--white); }
+
+  /* Firmware badge */
+  .fw-badge {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    padding: 0.2rem 0.5rem;
+    border: 1px solid var(--border);
+    display: inline-block;
+  }
+
+  /* ── ANIMATIONS ──────────────────────────────────────────── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(0,0,0,0.3);
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 0.5rem;
+  }
+
+  /* ── RESPONSIVE ──────────────────────────────────────────── */
+  @media (max-width: 860px) {
+    .left-panel  { display: none; }
+    .right-panel { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ LEFT PANEL ════════════════════════════ -->
+<div class="left-panel">
+
+  <!-- Animated wave background (matches BW_CLOUD brand waves) -->
+  <div class="wave-bg">
+    <svg viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path class="wave-line" d="M-100 160 Q50 90 200 160 Q350 230 500 160 Q650 90 800 160 Q950 230 1100 160" stroke="white" stroke-width="44" stroke-linecap="round" fill="none"/>
+      <path class="wave-line" d="M-100 250 Q50 180 200 250 Q350 320 500 250 Q650 180 800 250 Q950 320 1100 250" stroke="white" stroke-width="36" stroke-linecap="round" fill="none"/>
+      <path class="wave-line" d="M-100 340 Q50 270 200 340 Q350 410 500 340 Q650 270 800 340 Q950 410 1100 340" stroke="white" stroke-width="28" stroke-linecap="round" fill="none"/>
+      <path class="wave-line" d="M-100 430 Q50 360 200 430 Q350 500 500 430 Q650 360 800 430 Q950 500 1100 430" stroke="white" stroke-width="20" stroke-linecap="round" fill="none"/>
+    </svg>
+  </div>
+
+  <div class="logo-wrap">
+    <img src="assets/img/logo.png" class="logo-img" alt="Bitswaving Logo">
+    <div class="brand-block">
+      <div class="brand-name">BWR<span>_</span>352</div>
+      <div class="brand-sub">Industrial Router</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════ RIGHT PANEL ═══════════════════════════ -->
+<div class="right-panel">
+
+  <div class="form-header">
+    <div class="form-label-top">BWR_OS Device Management</div>
+    <div class="form-title">Login</div>
+  </div>
+
+  <div class="form-body">
+
+    <!-- Session timeout notice (shown if ?timeout=1 in URL) -->
+    <div class="session-notice" id="session-notice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      Session expired due to inactivity. Please sign in again.
+    </div>
+
+    <!-- Error / success message -->
+    <div class="message hidden" id="login-msg"></div>
+
+    <!-- Username field -->
+    <div class="field">
+      <label for="username">Username</label>
+      <input
+        type="text"
+        id="username"
+        placeholder="admin"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+      >
+    </div>
+
+    <!-- Password field -->
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="input-wrap">
+        <input
+          type="password"
+          id="password"
+          placeholder="••••••••"
+          autocomplete="current-password"
+          onkeydown="if(event.key==='Enter') doLogin()"
+          onkeyup="checkCaps(event)"
+        >
+        <button class="eye-btn" type="button" onclick="togglePassword()" aria-label="Show password" id="eye-btn">
+          <!-- Eye icon -->
+          <svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+      <div class="caps-warn" id="caps-warn">⚠ Caps Lock is on</div>
+    </div>
+
+    <div class="divider-line"></div>
+
+    <!-- Submit -->
+    <button class="btn-primary" id="login-btn" onclick="doLogin()">
+      Sign In →
+    </button>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="form-footer">
+    <span>© 2025 Bitswaving IoT</span>
+    <span class="fw-badge">BWR_OS v1.0.0</span>
+    <span><a href="#" onclick="return false">Need Help?</a></span>
+  </div>
+
+</div>
+
+<script>
+  // ── Utility ────────────────────────────────────────────────
+  function showMsg(type, text) {
+    const el = document.getElementById('login-msg');
+    el.className = 'message ' + type;
+    el.textContent = text;
+  }
+
+  function hideMsg() {
+    document.getElementById('login-msg').className = 'message hidden';
+  }
+
+  // ── Password visibility toggle ─────────────────────────────
+  function togglePassword() {
+    const inp  = document.getElementById('password');
+    const icon = document.getElementById('eye-icon');
+    const showing = inp.type === 'text';
+    inp.type = showing ? 'password' : 'text';
+    // Switch between eye and eye-off SVG path
+    icon.innerHTML = showing
+      ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+      : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
+  }
+
+  // ── Caps lock detection ─────────────────────────────────────
+  function checkCaps(e) {
+    const warn = document.getElementById('caps-warn');
+    if (e.getModifierState && e.getModifierState('CapsLock')) {
+      warn.classList.add('show');
+    } else {
+      warn.classList.remove('show');
+    }
+  }
+
+  // ── Session timeout notice ──────────────────────────────────
+  (function() {
+    if (window.location.search.includes('timeout=1')) {
+      document.getElementById('session-notice').classList.add('show');
+    }
+  })();
+
+  // ── Login handler ───────────────────────────────────────────
+  function doLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('login-btn');
+
+    hideMsg();
+
+    if (!username || !password) {
+      showMsg('error', 'Please enter your username and password.');
+      return;
+    }
+
+    // Loading state
+    btn.classList.add('loading');
+    btn.innerHTML = '<span class="spinner"></span>Authenticating…';
+
+    // ── In production: replace this block with your ubus RPC call ──
+    // fetch('/ubus', {
+    //   method: 'POST',
+    //   headers: { 'Content-Type': 'application/json' },
+    //   body: JSON.stringify({
+    //     jsonrpc: '2.0', id: 1, method: 'call',
+    //     params: ['00000000000000000000000000000000',
+    //              'session', 'login',
+    //              { username, password }]
+    //   })
+    // })
+    // .then(r => r.json())
+    // .then(data => {
+    //   const token = data?.result?.[1]?.ubus_rpc_session;
+    //   if (token) {
+    //     sessionStorage.setItem('bwr_token', token);
+    //     window.location.href = '/app.html#/dashboard';
+    //   } else {
+    //     throw new Error('Invalid credentials');
+    //   }
+    // })
+    // .catch(() => {
+    //   showMsg('error', 'Invalid username or password.');
+    //   btn.classList.remove('loading');
+    //   btn.innerHTML = 'Sign In →';
+    // });
+    // ── End production block ────────────────────────────────────
+
+    // Production ubus authentication
+    fetch("/ubus", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "call",
+        params: ["00000000000000000000000000000000",
+                 "session", "login",
+                 { username: username, password: password }]
+      })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var token = data && data.result && data.result[1] && data.result[1].ubus_rpc_session;
+      if (token) {
+        sessionStorage.setItem("bwr_token", token);
+        showMsg("success", "Authenticated. Redirecting to dashboard...");
+        setTimeout(function() {
+          window.location.href = "/app.html#/dashboard";
+        }, 900);
+      } else {
+        throw new Error("Invalid credentials");
+      }
+    })
+    .catch(function() {
+      showMsg("error", "Invalid username or password.");
+      btn.classList.remove("loading");
+      btn.innerHTML = "Sign In \u2192";
+      document.getElementById("password").value = "";
+      document.getElementById("password").focus();
+    });
+  }
+
+  window.addEventListener('load', function() {
+    document.getElementById('username').focus();
+  });
+</script>
+</body>
+</html>

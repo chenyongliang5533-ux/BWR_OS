@@ -1,0 +1,45 @@
+{
+    "bwr-os-admin": {
+        "description": "BWR_OS full admin access",
+        "read": {
+            "ubus": {
+                "bwr.system": ["info", "board", "resources", "time", "get_cert_info", "get_storage", "backup"],
+                "bwr.cellular": ["status", "signal", "info"],
+                "bwr.network": ["status", "interfaces", "clients", "wifi_info"],
+                "bwr.traffic": ["stats", "realtime"],
+                "bwr.services": ["list", "status"],
+                "bwr.config": ["get"],
+                "bwr.log": ["read"],
+                "bwr.io": ["get_status", "get_config"],
+                "bwr.serial": ["get_config", "get_status"],
+                "bwr.packages": ["list_installed", "info", "check_updates"],
+                "bwr.firmware": ["status", "verify"],
+                "network.interface": ["dump", "status"],
+                "system": ["board", "info"],
+                "uci": ["get", "state"],
+                "file": ["read", "stat", "list"],
+                "session": ["access", "list"],
+                "service": ["list"],
+                "bwr.svcconfig": ["*"]
+            },
+            "uci": ["*"]
+        },
+        "write": {
+            "ubus": {
+                "bwr.config": ["set", "apply"],
+                "bwr.system": ["reboot", "reset", "password", "generate_cert", "upload_cert", "restore", "factory_reset", "clear_tmp"],
+                "bwr.io": ["set_do", "set_config"],
+                "bwr.serial": ["set_config", "send"],
+                "bwr.packages": ["install", "remove"],
+                "bwr.services": ["start", "stop", "restart"],
+                "bwr.cellular": ["connect", "disconnect", "switch_sim"],
+                "bwr.firmware": ["upload", "flash"],
+                "uci": ["set", "delete", "commit", "apply", "add"],
+                "session": ["destroy"],
+                "bwr.log": ["clear", "send_at"],
+                "bwr.svcconfig": ["*"]
+            },
+            "uci": ["*"]
+        }
+    }
+}
